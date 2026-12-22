@@ -73,6 +73,8 @@ dialog{border:0;border-radius:18px;background:var(--card);color:var(--ink);width
 #toast{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));max-width:520px;margin:auto;z-index:30;background:#33291f;color:#fff;border-radius:12px;padding:12px;text-align:center}
 @media(min-width:900px){main{max-width:1100px}#desk:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}#stage{height:68vh}#stage.sat{height:72vh}#stage #pip{width:200px}#tab-plan,#tab-log,#tab-sound{max-width:640px;margin:auto}.seats{grid-template-columns:repeat(6,1fr)}nav{justify-content:center}nav button{max-width:200px}}
 #stage.full,#stage.sat.full{height:100%;height:100dvh}
+#hud #hZoom{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(62px + env(safe-area-inset-bottom));pointer-events:auto;background:#f8f0e2f2;white-space:nowrap}
+@media(max-width:699px){#hud #hZoom{left:auto;right:8px;transform:none;bottom:auto;top:calc(118px + env(safe-area-inset-top))}#stage #pip{top:calc(166px + env(safe-area-inset-top))}}
 </style>
 </head>
 <body>
@@ -102,6 +104,8 @@ dialog{border:0;border-radius:18px;background:var(--card);color:var(--ink);width
           <div class="g3"><button data-s="music">🎹 음악</button><button data-s="rain">🌧 빗소리</button><button data-s="white">📻 백색</button></div>
           <button id="hView"></button>
           <label class="sw">뽀모도로<input type="checkbox" id="hPomo"></label>
+          <label class="sw">얼굴 스티커<input type="checkbox" id="hSticker"></label>
+          <label class="sw">스티커 크기<input type="range" id="hSize" min="0.9" max="1.8" step="0.05" style="width:110px;padding:0"></label>
           <label class="sw">노트북에 내 캠<input type="checkbox" id="hLapCam"></label>
           <label class="sw">다른 사람 보기<input type="checkbox" id="hOthers"></label>
           <label class="sw">블러 효과<input type="checkbox" id="hBlur"></label>
@@ -110,6 +114,7 @@ dialog{border:0;border-radius:18px;background:var(--card);color:var(--ink);width
         </div></div>
       </div>
       <button id="hSnap" aria-label="인증샷 찍기">📸</button>
+      <button id="hZoom"></button>
     </div>
     <div id="stick" hidden><div id="knob"></div></div>
     <button id="sitBtn" class="pri" hidden>🪑 앉기</button>
@@ -207,7 +212,7 @@ const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{retur
 let warned=false;
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{if(!warned){warned=true;alert('저장 공간을 쓸 수 없어 기록이 남지 않아요.')}}};
 
-let days=load('cafe.days',{}), cfg=Object.assign({sticker:true,emoji:'🐻',goal:4,pomo:true,work:50,rest:10,view:'auto',cam:'first',lapCam:true,items:'laptop',others:true,blur:true,deco:{lamp:'#9fb39a',cup:true,plant:true,phone:false,clock:false},plan:[],focus:true,strict:false,ddayName:'',ddayDate:''},load('cafe.cfg',{}));
+let days=load('cafe.days',{}), cfg=Object.assign({sticker:true,emoji:'🐻',goal:4,pomo:true,work:50,rest:10,view:'auto',cam:'first',zoom:false,size:1.15,lapCam:true,items:'laptop',others:true,blur:true,deco:{lamp:'#9fb39a',cup:true,plant:true,phone:false,clock:false},plan:[],focus:true,strict:false,ddayName:'',ddayDate:''},load('cafe.cfg',{}));
 let cur=load('cafe.cur',null); // {date,in,acc,since,seat,seen}
 const day=k=>days[k]??={sessions:[],todos:[],memo:''};
 const saveDays=()=>store('cafe.days',days), saveCfg=()=>store('cafe.cfg',cfg), saveCur=()=>store('cafe.cur',cur);
@@ -263,7 +268,7 @@ function draw(){
   g.drawImage(video,0,0,w,h);g.restore();
   if(!cfg.sticker)return;
   for(const b of faces){
-    const cx=w-(b.x+b.width/2),cy=b.y+b.height*0.42,r=Math.max(b.width,b.height)*0.85;
+    const cx=w-(b.x+b.width/2),cy=b.y+b.height*0.42,r=Math.max(b.width,b.height)*0.85*cfg.size;
     g.fillStyle='#f3d9b1';g.beginPath();g.arc(cx,cy,r,0,7);g.fill();
     g.font=`${r*1.7}px serif`;g.textAlign='center';g.textBaseline='middle';g.fillStyle='#000';g.fillText(cfg.emoji,cx,cy+r*0.08);
   }
@@ -517,12 +522,12 @@ async function cafe3d(){
   // 내 책상 (앉으면 눈앞에 놓임)
   const desk=group(0,0,0);desk.visible=false;
   const gLap=group(0,0,0,0,desk),gBook=group(0,0,0,0,desk),deco={};
-  laptop(.04,.97,.86,myScreen,gLap);box(.3,.05,.22,0xe7d9a8,.34,.995,.5,gLap);
+  laptop(0,.97,.8,myScreen,gLap).scale.setScalar(1.5);box(.22,.05,.18,0xe7d9a8,.56,.995,.45,gLap);
   book(-.04,.97,.64,gBook);gBook.children.forEach(m=>{});
-  lamp(.5,.97,.92,desk);
-  deco.cup=group(0,0,0,0,desk);cup(-.4,.97,.8,deco.cup);
-  deco.plant=group(0,0,0,0,desk);cyl(.07,.055,.1,0x8a6a4a,-.5,1.02,.55,deco.plant);ball(.07,0x6aa66a,-.5,1.12,.55,deco.plant);
-  deco.phone=group(0,0,0,0,desk);box(.09,.015,.17,0x222428,.34,.98,.66,deco.phone);
+  lamp(.66,.97,.92,desk);
+  deco.cup=group(0,0,0,0,desk);cup(-.56,.97,.75,deco.cup);
+  deco.plant=group(0,0,0,0,desk);cyl(.07,.055,.1,0x8a6a4a,-.56,1.02,.42,deco.plant);ball(.07,0x6aa66a,-.56,1.12,.42,deco.plant);
+  deco.phone=group(0,0,0,0,desk);box(.09,.015,.17,0x222428,.53,.98,.66,deco.phone);
   deco.clock=group(0,0,0,0,desk);const ck=cyl(.09,.09,.06,0xf4efe4,-.3,1.07,1.02,deco.clock);ck.rotation.x=Math.PI/2;box(.008,.06,.008,0x222222,-.3,1.09,.985,deco.clock);box(.04,.008,.008,0x222222,-.28,1.07,.985,deco.clock);
 
   const meP=person({hair:0x4a2f22,top:0xe58f65,style:'short'}),me=meP.g;scene.add(me);me.position.set(0,0,2.8);
@@ -604,7 +609,10 @@ async function cafe3d(){
     // 좁은 화면에서는 아래 패널에 가리지 않게 화면을 위로 올림
     if(narrow)cam.setViewOffset(w,hh,0,hh*.2,w,hh);else if(cam.view?.enabled)cam.clearViewOffset();
     if(sitting){const s=seats[seat-1],fx=Math.sin(s.dir),fz=Math.cos(s.dir),a=s.dir+look_.x,m=cfg.cam;
-      if(m==='first'){want.set(s.x-fx*.05,1.72,s.z-fz*.05);v.set(want.x+Math.sin(a),1.72-.55+look_.y,want.z+Math.cos(a))}
+      if(m==='first'&&cfg.zoom&&cfg.items==='laptop'){ // 노트북 화면을 정면에서 크게
+        const tn=Math.tan(fov*Math.PI/360),d=Math.max(.42/(tn*w/hh),.27/tn)*(w<700?1.04:1.5);
+        v.set(s.x+fx*1.12,1.275,s.z+fz*1.12);want.set(v.x-fx*d*.98,v.y+d*.199,v.z-fz*d*.98)}
+      else if(m==='first'){want.set(s.x-fx*.05,1.72,s.z-fz*.05);v.set(want.x+Math.sin(a),1.72-.55+look_.y,want.z+Math.cos(a))}
       else{v.set(s.x+fx*.4,1.05,s.z+fz*.4);
         if(m==='back')want.set(s.x-fx*2+fz*.5,2.3,s.z-fz*2-fx*.5);
         if(m==='front'){want.set(s.x+fx*2.1-fz*.7,2,s.z+fz*2.1+fx*.7);v.set(s.x,1.15,s.z)}
@@ -642,7 +650,7 @@ function hudList(){const box=$('#hList'),list=days[key()]?.todos||[];box.innerHT
 function hudSync(){
   $('#hStudy').textContent=cur?.since?'잠깐 멈춤':cur?'이어서 집중':'집중 시작';
   $('#hRest').textContent=`휴식 ${cfg.rest}분`;$('#pomoLabel').textContent=`뽀모도로 (${cfg.work}분 공부 · ${cfg.rest}분 휴식 알림)`;
-  $('#hPomo').checked=$('#pomo').checked=cfg.pomo;$('#hOthers').checked=cfg.others;$('#hLapCam').checked=cfg.lapCam;$('#hBlur').checked=cfg.blur;$('#hView').textContent='창밖 풍경: '+SCENES[cfg.view];
+  $('#hPomo').checked=$('#pomo').checked=cfg.pomo;$('#hOthers').checked=cfg.others;$('#hLapCam').checked=cfg.lapCam;$('#hSticker').checked=cfg.sticker;$('#hSize').value=cfg.size;$('#hZoom').textContent=cfg.zoom?'🔍 원래 크기':'🔍 화면 확대';$('#hZoom').hidden=cfg.cam!=='first'||cfg.items!=='laptop';$('#hBlur').checked=cfg.blur;$('#hView').textContent='창밖 풍경: '+SCENES[cfg.view];
   document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('sel',b.dataset.v===cfg.cam));
   document.querySelectorAll('#items button').forEach(b=>b.classList.toggle('sel',b.dataset.i===cfg.items));
   hudList();
@@ -661,6 +669,9 @@ $('#hud').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
 $('#hFoldR').onclick=e=>{const h=$('#panel').hidden=!$('#panel').hidden;e.target.textContent=h?'+':'−'};
 $('#hStudy').onclick=()=>{if(cur?.since)pause();else{if(cfg.pomo)audio();start()}};
 $('#hPomo').onchange=e=>{cfg.pomo=e.target.checked;saveCfg();lastPhase=phase();if(cfg.pomo)audio();ui()};
+$('#hSticker').onchange=()=>$('#stickerBtn').click();
+$('#hSize').oninput=e=>{cfg.size=+e.target.value;saveCfg()};
+$('#hZoom').onclick=()=>{cfg.zoom=!cfg.zoom;if(cfg.zoom&&innerWidth<700){$('#panel').hidden=true;$('#hFoldR').textContent='+'}saveCfg();ui()};
 $('#hLapCam').onchange=e=>{cfg.lapCam=e.target.checked;saveCfg();drawLaptop()};
 $('#hOthers').onchange=e=>{cfg.others=e.target.checked;saveCfg()};
 $('#hBlur').onchange=e=>{cfg.blur=e.target.checked;saveCfg()};
