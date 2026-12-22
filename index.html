@@ -154,7 +154,8 @@ body.has3d #desk{display:none!important}
   </div>
   <div class="card"><h2>오늘</h2><div id="today" class="sub"></div><progress id="goalBar" max="1" value="0"></progress>
     <label class="sub">목표 <input id="goal" type="number" min="0.5" max="24" step="0.5" style="width:80px"> 시간</label>
-    <label class="row sub" style="margin-top:10px;flex-wrap:nowrap"><input type="checkbox" id="focus"> 집중 모드 (다른 화면으로 가거나 3분 넘게 자리를 비우면 타이머 멈춤)</label>
+    <label class="row sub" style="margin-top:10px;flex-wrap:nowrap"><input type="checkbox" id="focus"> 집중 모드 (다른 앱·화면으로 가면 타이머 멈춤)</label>
+    <label class="row sub" style="flex-wrap:nowrap"><input type="checkbox" id="absent"> 자리 비움 감지 (3분간 얼굴·움직임이 없으면 멈춤. 책 읽을 땐 끄기 추천)</label>
     <label class="row sub" style="flex-wrap:nowrap"><input type="checkbox" id="strict"> 빡센 모드 (컴퓨터에서 다른 창을 눌러도 이탈로 기록)</label></div>
 </section>
 
@@ -219,7 +220,7 @@ const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{retur
 let warned=false;
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{if(!warned){warned=true;alert('저장 공간을 쓸 수 없어 기록이 남지 않아요.')}}};
 
-let days=load('cafe.days',{}), cfg=Object.assign({sticker:true,emoji:'🐻',goal:4,pomo:true,work:50,rest:10,view:'auto',cam:'first',zoom:false,size:1.15,camZoom:1.4,lapCam:true,items:'laptop',others:true,blur:true,deco:{lamp:'#9fb39a',cup:true,plant:true,phone:false,clock:false},plan:[],focus:true,strict:false,ddayName:'',ddayDate:''},load('cafe.cfg',{}));
+let days=load('cafe.days',{}), cfg=Object.assign({sticker:true,emoji:'🐻',goal:4,pomo:true,work:50,rest:10,view:'auto',cam:'first',zoom:false,size:1.15,camZoom:1.4,lapCam:true,items:'laptop',others:true,blur:true,deco:{lamp:'#9fb39a',cup:true,plant:true,phone:false,clock:false},plan:[],focus:true,strict:false,absent:false,ddayName:'',ddayDate:''},load('cafe.cfg',{}));
 let cur=load('cafe.cur',null); // {date,in,acc,since,seat,seen}
 const day=k=>days[k]??={sessions:[],todos:[],memo:''};
 const saveDays=()=>store('cafe.days',days), saveCfg=()=>store('cafe.cfg',cfg), saveCur=()=>store('cafe.cur',cur);
@@ -350,7 +351,7 @@ function moved(src){
   before=now;return n>=8; // 화면의 약 1% 이상이 달라졌을 때
 }
 setInterval(()=>{
-  if(!cfg.focus||!stream||!detected||document.hidden)return;
+  if(!cfg.focus||!cfg.absent||!stream||!detected||document.hidden)return;
   if(video.videoWidth&&moved(video))present=performance.now();
   const idle=performance.now()-present;
   if(away?.why==='face'&&idle<1500)start();
@@ -842,7 +843,7 @@ $('#camBtn').onclick=()=>stream?camOff():camOn();
 $('#stickerBtn').onclick=()=>{cfg.sticker=!cfg.sticker;seenAt=0;faces=[];saveCfg();ui();if(stream)detectLoop(++camGen)};
 $('#sticker').value=cfg.emoji;$('#sticker').onchange=e=>{cfg.emoji=e.target.value;saveCfg();ui()};
 $('#pomo').checked=cfg.pomo;$('#pomo').onchange=e=>{cfg.pomo=e.target.checked;saveCfg();lastPhase=phase();if(cfg.pomo)audio();tick()};
-for(const id of['focus','strict']){$('#'+id).checked=cfg[id];$('#'+id).onchange=e=>{cfg[id]=e.target.checked;saveCfg();present=performance.now();if(!cfg.focus)away=null;if(stream)detectLoop(++camGen)}}
+for(const id of['focus','strict','absent']){$('#'+id).checked=cfg[id];$('#'+id).onchange=e=>{cfg[id]=e.target.checked;saveCfg();present=performance.now();if(!cfg.focus)away=null;if(id==='absent'&&!cfg.absent&&away?.why==='face')start();if(stream)detectLoop(++camGen)}}
 $('#goal').value=cfg.goal;$('#goal').onchange=e=>{cfg.goal=Math.min(24,Math.max(.5,+e.target.value||4));e.target.value=cfg.goal;saveCfg();tick()};
 for(const id of['ddayName','ddayDate']){$('#'+id).value=cfg[id];$('#'+id).oninput=e=>{cfg[id]=e.target.value;saveCfg();renderDday()}}
 ui();renderDday();renderTodos();
