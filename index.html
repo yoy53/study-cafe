@@ -75,6 +75,10 @@ dialog{border:0;border-radius:18px;background:var(--card);color:var(--ink);width
 #stage.full,#stage.sat.full{height:100%;height:100dvh}
 #hud #hZoom{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(62px + env(safe-area-inset-bottom));pointer-events:auto;background:#f8f0e2f2;white-space:nowrap}
 @media(max-width:699px){#hud #hZoom{left:auto;right:8px;transform:none;bottom:auto;top:calc(118px + env(safe-area-inset-top))}#stage #pip{top:calc(166px + env(safe-area-inset-top))}}
+body.has3d #desk{display:none!important}
+#hCam{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(108px + env(safe-area-inset-bottom));max-width:80%;background:#000b;color:#fff;border-radius:10px;padding:5px 12px;font-size:12px;text-align:center}
+@media(max-width:699px){#hCam{top:calc(210px + env(safe-area-inset-top));bottom:auto;left:8px;transform:none;max-width:60%}}
+#hud select{width:100%;border:0;border-radius:999px;background:#eadfcc;color:#33291f;padding:7px;text-align:center}
 </style>
 </head>
 <body>
@@ -111,10 +115,12 @@ dialog{border:0;border-radius:18px;background:var(--card);color:var(--ink);width
           <label class="sw">다른 사람 보기<input type="checkbox" id="hOthers"></label>
           <label class="sw">블러 효과<input type="checkbox" id="hBlur"></label>
           <button id="hDeco">책상 꾸미기</button>
+          <div class="g3"><button id="hCamBtn"></button><select id="hEmoji" aria-label="스티커 종류"></select><button id="hLeave">퇴근하기</button></div>
           <div class="g3"><button id="hMemo">📝 메모</button><button id="hFull">작게</button><button id="hStand">일어나기</button></div>
         </div></div>
       </div>
       <button id="hSnap" aria-label="인증샷 찍기">📸</button>
+      <div id="hCam" hidden></div>
       <button id="hZoom"></button>
     </div>
     <div id="stick" hidden><div id="knob"></div></div>
@@ -297,13 +303,26 @@ function camOff(){
   camGen++;stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;
   g.fillStyle='#000';g.fillRect(0,0,view.width,view.height);$('#camMsg').textContent='캠 꺼짐';ui();
 }
-// 5초마다 가려진 화면만 타임랩스로 저장
-setInterval(()=>{
-  if(!cur?.since||!stream||!video.videoWidth||document.hidden)return;
+// 가려진 화면만 타임랩스로 저장. 하루 사진이 MAX장을 넘으면 한 장씩 건너 지우고 촬영 간격을 두 배로 늘려 용량을 고정
+const MAX=1200, VIDEO=600; // 영상은 최대 VIDEO장 = 초당 10장으로 1분
+let shots=0;
+async function thin(k){
+  const ids=await req((await os('frames')).index('day').getAllKeys(k));
+  if(ids.length<=MAX)return;
+  const t=(await db()).transaction('frames','readwrite');
+  ids.forEach((id,i)=>{if(i%2)t.objectStore('frames').delete(id)});
+  day(k).every=(day(k).every||5)*2;saveDays();
+}
+function shoot(k){
   const c=document.createElement('canvas');c.width=320;c.height=Math.round(320*view.height/view.width);
   c.getContext('2d').drawImage(view,0,0,c.width,c.height);
-  const k=cur.date;c.toBlob(b=>b&&add('frames',{day:k,blob:b}).catch(()=>{}),'image/jpeg',0.6);
+  c.toBlob(b=>b&&add('frames',{day:k,blob:b}).then(()=>thin(k)).catch(()=>{}),'image/jpeg',0.6);
+}
+setInterval(()=>{
+  if(!cur?.since||!stream||!video.videoWidth||document.hidden)return;
+  if(++shots>=(days[cur.date]?.every||5)/5){shots=0;shoot(cur.date)}
 },5000);
+const sample=fr=>fr.length>VIDEO?Array.from({length:VIDEO},(_,i)=>fr[Math.floor(i*fr.length/VIDEO)]):fr;
 
 /* ---------- 집중 모드 ---------- */
 let away=null, present=0, detected=false, wake=null, toastId;
@@ -579,7 +598,7 @@ async function cafe3d(){
     quad.uniforms.px.value.set(R.getPixelRatio()/sz.x,R.getPixelRatio()/sz.y);
     R.setRenderTarget(rt);R.render(scene,cam);R.setRenderTarget(null);R.render(qScene,qCam)};
   window.snap=()=>{render();R.domElement.toBlob(async b=>{try{await add('photos',{day:key(),blob:b});toast('📸 오늘 기록에 사진을 저장했어요.')}catch{toast('사진을 저장하지 못했어요.')}},'image/jpeg',.85)};
-  window.has3d=true;
+  window.has3d=true;document.body.classList.add('has3d');
   const look=new T.Vector3(0,1,5),want=new T.Vector3(),v=new T.Vector3(),pip=$('#pip');let last=performance.now(),first=true,was=false,skyAt=-1e9,lapAt=0;
   R.setAnimationLoop(now=>{
     if(stream&&now-last<30)return; // 캠이 켜져 있으면 초당 30장 정도만 그려 얼굴 인식에 여유를 줌
@@ -653,7 +672,7 @@ function hudList(){const box=$('#hList'),list=days[key()]?.todos||[];box.innerHT
 function hudSync(){
   $('#hStudy').textContent=cur?.since?'잠깐 멈춤':cur?'이어서 집중':'집중 시작';
   $('#hRest').textContent=`휴식 ${cfg.rest}분`;$('#pomoLabel').textContent=`뽀모도로 (${cfg.work}분 공부 · ${cfg.rest}분 휴식 알림)`;
-  $('#hPomo').checked=$('#pomo').checked=cfg.pomo;$('#hOthers').checked=cfg.others;$('#hLapCam').checked=cfg.lapCam;$('#hSticker').checked=cfg.sticker;$('#hSize').value=cfg.size;$('#hCamZoom').value=cfg.camZoom;$('#hZoom').textContent=cfg.zoom?'🔍 원래 크기':'🔍 화면 확대';$('#hZoom').hidden=cfg.cam!=='first'||cfg.items!=='laptop';$('#hBlur').checked=cfg.blur;$('#hView').textContent='창밖 풍경: '+SCENES[cfg.view];
+  $('#hPomo').checked=$('#pomo').checked=cfg.pomo;$('#hOthers').checked=cfg.others;$('#hLapCam').checked=cfg.lapCam;$('#hSticker').checked=cfg.sticker;$('#hSize').value=cfg.size;$('#hEmoji').value=cfg.emoji;$('#hCamBtn').textContent=stream?'캠 끄기':'캠 켜기';$('#hCamZoom').value=cfg.camZoom;$('#hZoom').textContent=cfg.zoom?'🔍 원래 크기':'🔍 화면 확대';$('#hZoom').hidden=cfg.cam!=='first'||cfg.items!=='laptop';$('#hBlur').checked=cfg.blur;$('#hView').textContent='창밖 풍경: '+SCENES[cfg.view];
   document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('sel',b.dataset.v===cfg.cam));
   document.querySelectorAll('#items button').forEach(b=>b.classList.toggle('sel',b.dataset.i===cfg.items));
   hudList();
@@ -691,6 +710,12 @@ $('#hPlan').onclick=()=>dialog('오늘 시간표',function fill(b){b.innerHTML='
 $('#hDeco').onclick=()=>dialog('책상 꾸미기',b=>{
   const color=el('div',{className:'row'},'스탠드 색 ');for(const c of['#9fb39a','#f1e6cf','#e6a5a1','#8fa9c9','#3a3a3f']){const x=el('button',{ariaLabel:'스탠드 색 '+c});x.style.cssText=`background:${c};width:34px;height:34px`;x.onclick=()=>{cfg.deco.lamp=c;saveCfg()};color.append(x)}b.append(color);
   for(const[k,n]of[['cup','음료'],['plant','작은 화분'],['phone','휴대폰 (집중하려면 끄기 추천)'],['clock','탁상시계']]){const c=el('input',{type:'checkbox',checked:!!cfg.deco[k]});c.onchange=()=>{cfg.deco[k]=c.checked;saveCfg()};b.append(el('label',{className:'row'},c,n))}});
+$('#hEmoji').innerHTML=$('#sticker').innerHTML;
+$('#hEmoji').onchange=e=>{cfg.emoji=$('#sticker').value=e.target.value;saveCfg();ui()};
+$('#hCamBtn').onclick=()=>$('#camBtn').click();
+$('#hLeave').onclick=()=>leave();
+// 캠 문제 안내는 큰 화면 위에도 보여줌
+new MutationObserver(()=>{const t=$('#camMsg').textContent,e=$('#hCam');e.textContent=t;e.hidden=!t||t==='얼굴을 가리는 중'||t.startsWith('스티커 꺼짐')||t==='캠 꺼짐'}).observe($('#camMsg'),{childList:true,characterData:true,subtree:true});
 $('#hSnap').onclick=()=>window.snap?.();
 
 /* ---------- 플래너 ---------- */
@@ -736,20 +761,20 @@ async function renderDay(){
     for(const p of ph){const f=document.createElement('figure'),i=document.createElement('img'),x=document.createElement('button');
       i.src=URL.createObjectURL(p.blob);urls.push(i.src);i.alt='공부 사진';x.textContent='✕';x.setAttribute('aria-label','사진 삭제');
       x.onclick=async()=>{if(confirm('사진을 삭제할까요?')){await del('photos',p.id);renderDay()}};f.append(i,x);pb.append(f)}
-    $('#lapseInfo').textContent=fr.length?`${fr.length}장`:'공부 중 캠을 켜면 쌓여요';
+    $('#lapseInfo').textContent=fr.length?`${fr.length}장 · 영상 길이 약 ${Math.ceil(Math.min(fr.length,VIDEO)/10)}초`:'공부 중 캠을 켜면 쌓여요';
   }catch{$('#lapseInfo').textContent='이 브라우저에서는 사진을 저장할 수 없어요'}
 }
 $('#memo').oninput=e=>{day(selDay).memo=e.target.value;saveDays()};
 $('#photoIn').onchange=async e=>{const k=selDay;try{for(const f of e.target.files)await add('photos',{day:k,blob:f})}catch{alert('사진을 저장하지 못했어요.')}e.target.value='';renderDay()};
 $('#playBtn').onclick=async()=>{
   if(playing)return stopPlay();
-  const fr=await byDay('frames',selDay);if(!fr.length)return;
+  const fr=sample(await byDay('frames',selDay));if(!fr.length)return;
   let i=0;const img=$('#lapse');img.hidden=false;$('#playBtn').textContent='정지';
   const step=()=>{if(lapseURL)URL.revokeObjectURL(lapseURL);lapseURL=URL.createObjectURL(fr[i++%fr.length].blob);img.src=lapseURL};
   clearInterval(playing);step();playing=setInterval(step,100);
 };
 $('#saveVid').onclick=async()=>{
-  const fr=await byDay('frames',selDay);if(!fr.length)return alert('저장할 타임랩스가 없어요.');
+  const fr=sample(await byDay('frames',selDay));if(!fr.length)return alert('저장할 타임랩스가 없어요.');
   const type=['video/mp4','video/webm'].find(t=>window.MediaRecorder?.isTypeSupported(t));
   if(!type)return alert('이 브라우저는 영상 저장을 지원하지 않아요.');
   const btn=$('#saveVid');btn.disabled=true;btn.textContent='만드는 중…';
@@ -761,7 +786,7 @@ $('#saveVid').onclick=async()=>{
     rec.stop();await done;download(new Blob(parts,{type}),`timelapse-${selDay}.${type.split('/')[1]}`);
   }finally{btn.disabled=false;btn.textContent='영상 저장'}
 };
-$('#delLapse').onclick=async()=>{const fr=await byDay('frames',selDay);if(fr.length&&confirm('이 날의 타임랩스를 삭제할까요?')){for(const f of fr)await del('frames',f.id);renderDay()}};
+$('#delLapse').onclick=async()=>{const fr=await byDay('frames',selDay);if(fr.length&&confirm('이 날의 타임랩스를 삭제할까요?')){for(const f of fr)await del('frames',f.id);if(days[selDay]){delete days[selDay].every;saveDays()}renderDay()}};
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 $('#exportBtn').onclick=()=>download(new Blob([JSON.stringify({days})],{type:'application/json'}),`studycafe-backup-${key()}.json`);
 $('#importIn').onchange=async e=>{
