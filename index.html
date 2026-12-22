@@ -106,6 +106,7 @@ dialog{border:0;border-radius:18px;background:var(--card);color:var(--ink);width
           <label class="sw">뽀모도로<input type="checkbox" id="hPomo"></label>
           <label class="sw">얼굴 스티커<input type="checkbox" id="hSticker"></label>
           <label class="sw">스티커 크기<input type="range" id="hSize" min="0.9" max="1.8" step="0.05" style="width:110px;padding:0"></label>
+          <label class="sw">캠 확대<input type="range" id="hCamZoom" min="1" max="2.5" step="0.1" style="width:110px;padding:0"></label>
           <label class="sw">노트북에 내 캠<input type="checkbox" id="hLapCam"></label>
           <label class="sw">다른 사람 보기<input type="checkbox" id="hOthers"></label>
           <label class="sw">블러 효과<input type="checkbox" id="hBlur"></label>
@@ -212,7 +213,7 @@ const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{retur
 let warned=false;
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{if(!warned){warned=true;alert('저장 공간을 쓸 수 없어 기록이 남지 않아요.')}}};
 
-let days=load('cafe.days',{}), cfg=Object.assign({sticker:true,emoji:'🐻',goal:4,pomo:true,work:50,rest:10,view:'auto',cam:'first',zoom:false,size:1.15,lapCam:true,items:'laptop',others:true,blur:true,deco:{lamp:'#9fb39a',cup:true,plant:true,phone:false,clock:false},plan:[],focus:true,strict:false,ddayName:'',ddayDate:''},load('cafe.cfg',{}));
+let days=load('cafe.days',{}), cfg=Object.assign({sticker:true,emoji:'🐻',goal:4,pomo:true,work:50,rest:10,view:'auto',cam:'first',zoom:false,size:1.15,camZoom:1.4,lapCam:true,items:'laptop',others:true,blur:true,deco:{lamp:'#9fb39a',cup:true,plant:true,phone:false,clock:false},plan:[],focus:true,strict:false,ddayName:'',ddayDate:''},load('cafe.cfg',{}));
 let cur=load('cafe.cur',null); // {date,in,acc,since,seat,seen}
 const day=k=>days[k]??={sessions:[],todos:[],memo:''};
 const saveDays=()=>store('cafe.days',days), saveCfg=()=>store('cafe.cfg',cfg), saveCur=()=>store('cafe.cur',cur);
@@ -262,13 +263,14 @@ function draw(){
   requestAnimationFrame(draw);
   const w=video.videoWidth,h=video.videoHeight;if(!w)return;
   if(view.width!==w||view.height!==h){view.width=w;view.height=h;view.style.aspectRatio=w+'/'+h}
+  const z=cfg.camZoom,sw=w/z,sh=h/z,sx=(w-sw)/2,sy=(h-sh)/2;
   g.save();g.translate(w,0);g.scale(-1,1);
   if(cfg.sticker&&performance.now()-seenAt>holdMs){ // 얼굴을 놓치면 전체 모자이크
-    tiny.getContext('2d').drawImage(video,0,0,20,15);g.drawImage(tiny,0,0,w,h);g.restore();return}
-  g.drawImage(video,0,0,w,h);g.restore();
+    tiny.getContext('2d').drawImage(video,sx,sy,sw,sh,0,0,20,15);g.drawImage(tiny,0,0,w,h);g.restore();return}
+  g.drawImage(video,sx,sy,sw,sh,0,0,w,h);g.restore();
   if(!cfg.sticker)return;
   for(const b of faces){
-    const cx=w-(b.x+b.width/2),cy=b.y+b.height*0.42,r=Math.max(b.width,b.height)*0.85*cfg.size;
+    const cx=w-(b.x+b.width/2-sx)*z,cy=(b.y+b.height*0.42-sy)*z,r=Math.max(b.width,b.height)*0.85*cfg.size*z;
     g.fillStyle='#f3d9b1';g.beginPath();g.arc(cx,cy,r,0,7);g.fill();
     g.font=`${r*1.7}px serif`;g.textAlign='center';g.textBaseline='middle';g.fillStyle='#000';g.fillText(cfg.emoji,cx,cy+r*0.08);
   }
@@ -468,7 +470,8 @@ async function cafe3d(){
   const lap=canvasTex(512,320,()=>{});
   drawLaptop=()=>{const x=lap.x,t=studied(),ph=t%CY(),rest=cfg.pomo&&ph>=W(),left=rest?CY()-ph:W()-ph;
     if(cfg.lapCam&&stream&&video.videoWidth){ // 가려진 화면(view)만 노트북에 띄움
-      const k=Math.max(512/view.width,320/view.height),w=view.width*k,h=view.height*k;x.drawImage(view,(512-w)/2,(320-h)/2,w,h);
+      // 세로로 찍는 폰에서는 위아래가 너무 잘리지 않게 양옆에 여백을 둠
+      const k=Math.min(Math.max(512/view.width,320/view.height),Math.min(512/view.width,320/view.height)*1.5),w=view.width*k,h=view.height*k;x.fillStyle='#10261c';x.fillRect(0,0,512,320);x.drawImage(view,(512-w)/2,(320-h)/2,w,h);
       x.fillStyle='#000a';x.fillRect(0,250,512,70);x.fillStyle='#fff';x.textAlign='left';x.font='bold 24px system-ui';x.fillText(!cur?.since?'READY':rest?'BREAK':'FOCUS',22,294);
       x.textAlign='right';x.font='bold 48px system-ui';x.fillText(!cur?'--:--':cfg.pomo?mmss(left):hms(t),490,302);lap.t.needsUpdate=true;return}
     x.fillStyle='#10261c';x.fillRect(0,0,512,320);x.textAlign='center';x.fillStyle='#cfe8d6';
@@ -650,7 +653,7 @@ function hudList(){const box=$('#hList'),list=days[key()]?.todos||[];box.innerHT
 function hudSync(){
   $('#hStudy').textContent=cur?.since?'잠깐 멈춤':cur?'이어서 집중':'집중 시작';
   $('#hRest').textContent=`휴식 ${cfg.rest}분`;$('#pomoLabel').textContent=`뽀모도로 (${cfg.work}분 공부 · ${cfg.rest}분 휴식 알림)`;
-  $('#hPomo').checked=$('#pomo').checked=cfg.pomo;$('#hOthers').checked=cfg.others;$('#hLapCam').checked=cfg.lapCam;$('#hSticker').checked=cfg.sticker;$('#hSize').value=cfg.size;$('#hZoom').textContent=cfg.zoom?'🔍 원래 크기':'🔍 화면 확대';$('#hZoom').hidden=cfg.cam!=='first'||cfg.items!=='laptop';$('#hBlur').checked=cfg.blur;$('#hView').textContent='창밖 풍경: '+SCENES[cfg.view];
+  $('#hPomo').checked=$('#pomo').checked=cfg.pomo;$('#hOthers').checked=cfg.others;$('#hLapCam').checked=cfg.lapCam;$('#hSticker').checked=cfg.sticker;$('#hSize').value=cfg.size;$('#hCamZoom').value=cfg.camZoom;$('#hZoom').textContent=cfg.zoom?'🔍 원래 크기':'🔍 화면 확대';$('#hZoom').hidden=cfg.cam!=='first'||cfg.items!=='laptop';$('#hBlur').checked=cfg.blur;$('#hView').textContent='창밖 풍경: '+SCENES[cfg.view];
   document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('sel',b.dataset.v===cfg.cam));
   document.querySelectorAll('#items button').forEach(b=>b.classList.toggle('sel',b.dataset.i===cfg.items));
   hudList();
@@ -670,6 +673,7 @@ $('#hFoldR').onclick=e=>{const h=$('#panel').hidden=!$('#panel').hidden;e.target
 $('#hStudy').onclick=()=>{if(cur?.since)pause();else{if(cfg.pomo)audio();start()}};
 $('#hPomo').onchange=e=>{cfg.pomo=e.target.checked;saveCfg();lastPhase=phase();if(cfg.pomo)audio();ui()};
 $('#hSticker').onchange=()=>$('#stickerBtn').click();
+$('#hCamZoom').oninput=e=>{cfg.camZoom=+e.target.value;saveCfg()};
 $('#hSize').oninput=e=>{cfg.size=+e.target.value;saveCfg()};
 $('#hZoom').onclick=()=>{cfg.zoom=!cfg.zoom;if(cfg.zoom&&innerWidth<700){$('#panel').hidden=true;$('#hFoldR').textContent='+'}saveCfg();ui()};
 $('#hLapCam').onchange=e=>{cfg.lapCam=e.target.checked;saveCfg();drawLaptop()};
